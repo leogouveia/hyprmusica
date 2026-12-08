@@ -23,7 +23,8 @@ Scope {
     // Pequeno atraso antes do grab evita reagir à liberação de um foco anterior.
     property bool focusReady: false
     // Coordenadas lógicas do clique recebidas de launch.sh + scripts/anchor.py.
-    // O cartão fica no centro do monitor; anchorX orienta a origem da animação.
+    // O cartão fica abaixo do ponto do clique; anchorX também orienta a origem
+    // da animação.
     property string screenName: ""
     property int anchorX: 0
     property int anchorY: 50
@@ -103,7 +104,14 @@ Scope {
         anchors { top: true; left: true }
         margins {
             top: root.anchorY - 12
-            left: Math.max(12, ((panel.screen?.width || 1920) - panel.width) / 2)
+            // Centralizado no ponto do clique, que fica dentro do item da barra.
+            // Sem âncora (open/toggle sem coordenadas), centraliza no monitor.
+            // Os limites mantêm 12 px de folga das bordas da tela.
+            left: {
+                const screenWidth = panel.screen?.width || 1920;
+                const wanted = root.screenName ? root.anchorX - panel.width / 2 : (screenWidth - panel.width) / 2;
+                return Math.round(Math.max(12, Math.min(screenWidth - panel.width - 12, wanted)));
+            }
         }
         // Superfície 470 px = cartão de 462 + margens transparentes de 4 por lado.
         // A altura acrescenta 16 em cima + 4 embaixo para a animação. Em uma tela
