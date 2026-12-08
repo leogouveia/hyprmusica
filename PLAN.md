@@ -124,7 +124,8 @@ para áudio real.
 O cartão segue o `MusicPanel.qml` atual: 462 × 370, capa de 96 px, fundo
 desfocado derivado da capa, seletor de player, progresso com seek ao soltar,
 volume, aleatório e repetição, e animação de 280/180 ms a partir do clique.
-Abre no monitor do clique, abaixo da barra.
+Abre logo abaixo do item clicado na barra, centralizado no ponto do clique e
+limitado às bordas da tela.
 
 ## Adaptações para NixOS e Ironbar
 
