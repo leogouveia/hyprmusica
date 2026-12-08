@@ -64,6 +64,7 @@ stdenvNoCC.mkDerivation {
   meta = {
     description = "Widget de música MPRIS para o Hyprland em Quickshell";
     homepage = "https://github.com/leogouveia/hyprmusica";
+    license = lib.licenses.mit;
     platforms = lib.platforms.linux;
     mainProgram = "hyprmusica";
   };

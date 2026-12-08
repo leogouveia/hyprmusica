@@ -215,4 +215,4 @@ as Ironvars. Ao terminar, restaura a escolha de player anterior.
 
 ## Licença
 
-Ainda não definida.
+[MIT](LICENSE).

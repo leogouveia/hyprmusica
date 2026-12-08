@@ -264,9 +264,8 @@ limitado às bordas da tela.
 
 ## Decisões
 
-- **Tomadas:** o nome é `hyprmusica` e o repositório é público.
-- **Pendente: licença.** Sem ela, o código é visível mas não pode ser
-  reutilizado.
+- **Tomadas:** o nome é `hyprmusica`, o repositório é público e a licença
+  é MIT.
 - **Pendente: fonte do cartão.** O cartão usa CaskaydiaCove e a barra usa a
   Hack Nerd Font.
 - **Pendente: equalizador que reage ao som** (etapa 6).
