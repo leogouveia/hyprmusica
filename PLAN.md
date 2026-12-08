@@ -77,15 +77,16 @@ navegador tocando, depois o último player disponível.
 ### Barra do Ironbar
 
 ```
- ▃▇▅  Kove - Into the Fire  󰒮 󰏤 󰒭
+ ▃▇▅  Kove - Into the Fire
 ```
 
-- **Texto:** `Artista - Música`, cortado no fim. O tooltip mostra a faixa,
-  o álbum e o nome do player.
-- **Botões:** anterior, reproduzir/pausar e próxima, como glifos da Hack Nerd
-  Font. O ícone central segue o estado.
-- **Mouse:** clique esquerdo no texto abre o cartão, a roda troca de faixa e
-  o clique do meio pausa ou retoma.
+- **Conteúdo:** o equalizador seguido de `Artista - Música`, cortado no fim.
+  O tooltip mostra a faixa, o álbum e o nome do player.
+- **Sem botões de transporte:** anterior, reproduzir/pausar e próxima ficam
+  no cartão.
+- **Mouse:** o clique esquerdo abre o cartão, a roda troca de faixa e o
+  clique do meio pausa ou retoma.
+- **Pausado:** o equalizador para e o texto fica atenuado.
 - **Sem player:** o módulo fica oculto.
 
 O daemon publica estas Ironvars sempre que o estado muda, sem polling:
@@ -95,7 +96,6 @@ O daemon publica estas Ironvars sempre que o estado muda, sem polling:
 | `music_label` | `Artista - Música`, com markup escapado |
 | `music_tooltip` | Faixa, artista, álbum e player |
 | `music_state` | `playing`, `paused` ou `stopped` |
-| `music_toggle_icon` | Glifo de pausar ou reproduzir |
 | `music_visible` | `true` quando há player |
 
 O adaptador só publica quando o socket IPC do Ironbar existe. O adaptador da
@@ -197,7 +197,8 @@ Abre no monitor do clique, abaixo da barra.
 
 - A barra mostra `Artista - Música` e acompanha a troca de faixa sem atraso
   perceptível.
-- Os botões da barra e os do cartão controlam o mesmo player.
+- Os gestos do mouse na barra e os controles do cartão agem sobre o mesmo
+  player.
 - Com dois players abertos, a seleção segue `selection.js`. A escolha manual
   no cartão também vale para a barra.
 - O módulo some quando nenhum player está aberto.
