@@ -273,8 +273,7 @@ limitado às bordas da tela.
 
 ## Fora deste projeto
 
-O HyprGuia ainda é copiado para `~/.config/hypr/hyprguia-src`. A próxima etapa
-dele é seguir o padrão deste projeto:
-- virar repositório em `~/Projects/hyprland/hyprguia`, com `package.nix`;
-- o `runtime.nix` passa a buscá-lo por `fetchGit` numa revisão fixa;
-- a cópia em `hyprguia-src` é removida.
+Concluído em 08/12/2026: o HyprGuia segue o mesmo padrão. Ele virou o
+repositório [leogouveia/hyprguia](https://github.com/leogouveia/hyprguia), com
+`package.nix`, o `runtime.nix` o busca por `fetchGit` numa revisão fixa, e a
+cópia em `~/.config/hypr/hyprguia-src` foi removida.
