@@ -1,176 +1,218 @@
-# Quickshell pessoal — painéis de áudio e música
+# HyprMúsica
 
-**Para entender o código da música:** leia [o guia de implementação](docs/music-panel.md).
-Ele percorre os arquivos, os bindings, MPRIS, IPC, animação e integração com a Waybar.
-Os arquivos de código também têm comentários por bloco.
+Widget de música para o Hyprland, feito em [Quickshell](https://quickshell.org).
+Mostra na barra o que está tocando e abre um cartão com capa e controles para
+qualquer player [MPRIS](https://specifications.freedesktop.org/mpris-spec/latest/):
+Spotify, navegadores, mpv e outros.
 
-Painéis de áudio e música acionados pelas respectivas pills da Waybar. O pacote instalado
-do Quickshell permanece intacto; o `shell.qml` reúne os componentes de cada painel.
-Não há início automático global, alteração de tema GTK/Qt ou configuração do GNOME.
+- **Barra:** `Artista - Música` e um equalizador decorativo. Funciona com
+  [Ironbar](https://github.com/JakeStanger/ironbar) e
+  [Waybar](https://github.com/Alexays/Waybar).
+- **Cartão:**
+  - capa e fundo desfocado a partir dela;
+  - seletor de player;
+  - anterior, reproduzir/pausar e próxima;
+  - progresso com seek;
+  - volume, aleatório e repetição.
+- **Um player para tudo:** um único processo mantém o modelo MPRIS, então a
+  barra e o cartão sempre controlam o mesmo player.
+- **Seleção automática:** player escolhido à mão; senão, app dedicado tocando;
+  senão, navegador tocando; senão, o último player disponível.
+- **Sem polling:** a barra só é atualizada quando a faixa ou o estado mudam.
 
-## Uso
+Para entender o código, leia o [guia de implementação](docs/music-panel.md).
+O plano e o andamento estão em [PLAN.md](PLAN.md).
 
-- Clique no som da Waybar para abrir ou fechar; Esc, clique fora e × fecham.
-- O cabeçalho acompanha a saída padrão; o slider e o botão de mudo atuam nela.
-- Entrada fluida de 280 ms: cartão emerge da direção da pill, desce e expande
-  com deformação suave entre largura/altura e cantos que se acomodam.
-  Saída inversa em 180 ms, recolhendo para a pill antes de ocultar a superfície.
-  Alternar durante a animação inverte a partir do ponto atual, sem salto.
-  Teclado e cliques são liberados no início do fechamento. Uma regra exclusiva
-  no Hyprland desativa o fade do compositor só neste painel.
-- Escolher uma saída define o padrão e transfere os fluxos em reprodução.
-- A lista acompanha conexão, desconexão e volumes diretamente pelo PipeWire.
-- Rodinha, clique do meio e clique direito da Waybar mantêm seus comandos atuais.
-- O Quickshell inicia sob demanda uma única vez por configuração/conexão Wayland.
+## Requisitos
 
-Comandos manuais (usar `sh`, não depende do bit executável):
+- Hyprland, com `hyprctl` no PATH.
+- Quickshell 0.3.2.
+- `jq`.
+- Fonte CaskaydiaCove Nerd Font Propo para o cartão. Troque em `theme/Theme.qml`.
+- Ícones Adwaita. O pacote Nix já os inclui.
+- Ironbar ou Waybar. Para a Waybar, também `python3`.
 
-```sh
-sh ~/.config/quickshell/leogouveia/launch.sh open
-sh ~/.config/quickshell/leogouveia/launch.sh close
-sh ~/.config/quickshell/leogouveia/launch.sh stop
-quickshell ipc -p ~/.config/quickshell/leogouveia call audio status
+## Instalação
+
+### NixOS ou Nix
+
+O projeto expõe um `package.nix` no formato do `callPackage` e um `flake.nix`.
+Para incluí-lo nas ferramentas da sessão com uma revisão fixa:
+
+```nix
+hyprmusicaSrc = builtins.fetchGit {
+  url = "https://github.com/leogouveia/hyprmusica.git";
+  rev = "<commit>";
+};
+hyprmusica = pkgs.callPackage "${hyprmusicaSrc}/package.nix" { };
 ```
 
-O lançador aceita somente sessão Hyprland e escolhe o monitor do clique. O painel
-abre abaixo da Waybar, centralizado horizontalmente no ponto clicado da pill de
-som, com ajuste nas bordas para permanecer dentro da tela. `scripts/anchor.py` calcula
-coordenadas lógicas e respeita escala e rotação do monitor. A superfície
-é overlay, sem reservar espaço no layout. Não são criados serviços habilitados
-para todas as sessões. O início normal no GNOME não chama esse lançador.
+O pacote roda os testes de seleção no build. A CLI aponta para o Quickshell e o
+`jq` do Nixpkgs, e os ícones vêm do `adwaita-icon-theme`.
 
-## Recuperação após reinstalar
+Construir só o pacote: `nix build`.
 
-1. Restaurar os dotfiles com yadm, incluindo esta pasta, `~/.config/hypr/waybar/`
-   e `~/.config/hypr/scripts/audio-panel/`.
-2. Restaurar os pacotes do inventário Arch/CachyOS. Requisitos desta etapa:
-   `quickshell`, `python`, `pipewire-pulse`, `wireplumber`, `jq`, `pavucontrol`
-   e `ttf-cascadia-code-nerd`, além de Hyprland e Waybar já usados pela sessão.
-3. Entrar no Hyprland e clicar no áudio da Waybar. Não é necessário habilitar serviço.
+### Sem Nix (Arch, CachyOS…)
 
-Base validada: Quickshell 0.3.2, Hyprland 0.57.1. O número completo do pacote
-depende do repositório; a instalação atual é `quickshell 0.3.2-1.1` do CachyOS.
-Os arquivos QML exigem compatibilidade de API; atualizações futuras podem pedir
-ajustes. Estado, logs e caches gerados pelo Quickshell não pertencem ao yadm.
-
-`panels/audio/scripts/select-output.py` reutiliza a rotina já testada de
-`hypr/scripts/audio-panel/audio-panel.py`; manter ambos no backup. Ela usa nomes
-estáveis dos dispositivos, preserva seus volumes e mudo e não troca microfone.
-Se uma transferência falhar parcialmente, a mensagem fica visível no painel.
-Nenhuma autenticação de Bluetooth ou troca automática de perfil está incluída.
-
-## Reversão
-
-No `custom/audio` da Waybar, trocar apenas `on-click` por:
-
-```text
-python3 /home/leogouveia/.config/hypr/scripts/audio-panel/audio-panel.py menu
+```bash
+git clone https://github.com/leogouveia/hyprmusica.git
+cd hyprmusica
+git checkout <tag ou commit>
+scripts/install.sh              # instala em ~/.local
 ```
 
-Depois, recarregar a Waybar e executar o comando `stop` acima.
-O painel GTK anterior e os demais módulos continuam disponíveis.
+O script verifica as dependências, roda os testes de seleção e instala em
+`~/.local/share/hyprmusica` e `~/.local/bin/hyprmusica`. A troca da versão
+instalada acontece de uma vez. Passe outro prefixo como argumento, ou use
+`scripts/install.sh --uninstall` para remover. A revisão instalada fica em
+`~/.local/share/hyprmusica/VERSION`.
 
-## Validação realizada
+Depois de atualizar, reinicie o daemon.
 
-- Carregamento real da configuração, consulta IPC e conferência visual.
-- Abrir/fechar pelo lançador e fechamento com Esc.
-- Inserção/remoção de saída virtual e atualização de volume para 23%, sem trocar
-  a saída padrão ou mudar os volumes dos dispositivos reais.
-- Sete testes da rotina de áudio existente, incluindo transferência de fluxos.
-- Bluetooth físico e vários monitores ainda dependem de teste no uso.
+### Iniciar com a sessão
 
-## Organização dos arquivos
+Rode `hyprmusica daemon` no login, por exemplo numa unidade systemd de usuário
+ligada à sessão do Hyprland. O daemon fica em primeiro plano. Sem daemon, o
+primeiro comando que precisar dele (`toggle`, `open` ou `action`) inicia um
+processo em segundo plano.
 
-- `shell.qml`: ponto de entrada, instancia os painéis.
-- `panels/audio/AudioPanel.qml`: interface, animações, foco e IPC `audio`.
-- `panels/audio/AudioService.qml`: estado PipeWire, nomes, volume, mudo e seleção de saída.
-- `panels/audio/scripts/select-output.py`: adaptação da transferência de fluxos já testada.
-- `theme/Theme.qml`: cores compartilhadas; `qmldir` registra o singleton.
-- `scripts/anchor.py`: posicionamento no monitor do clique da Waybar.
-- `launch.sh`: mantém a interface de comandos e inicia a instância sob demanda.
+No Hyprland, aplique blur ao cartão e desative a animação do compositor nele,
+porque o cartão tem animação própria:
 
-O painel de música fica em `panels/music/`. Botões e sliders reutilizáveis ficam
-em `components/`. A implementação GTK de música foi preservada como alternativa,
-mas não é iniciada pela Waybar atual.
-
-## Música
-
-- `panels/music/MusicPanel.qml`: capa, título, artista, álbum, controles, sliders,
-  seletor de tocador, rolagem e janela sobre o desktop.
-- `panels/music/MusicService.qml`: MPRIS nativo, capacidades, comandos, seleção e
-  publicação do estado da pill por socket local na pasta privada da sessão.
-- `panels/music/selection.js`: seleção automática pura, separada para teste.
-- `components/PanelButton.qml` e `PanelSlider.qml`: controles com as cores do tema.
-- `scripts/music-waybar.py`: transporte dos eventos JSON para a Waybar. Não possui
-  modelo MPRIS, histórico, conta ou consulta periódica de tocadores. Reconecta se
-  o Quickshell reiniciar e termina quando a Waybar fecha o pipe.
-
-A escolha manual vale enquanto a instância da configuração estiver ativa. Se o
-player sair, volta a Automático. No modo automático, aplicativos dedicados em
-reprodução têm prioridade sobre navegadores; pausar mantém o último tocador.
-O mesmo tocador alimenta o painel, a pill e seus cliques do meio/direito.
-Recursos indisponíveis ficam desabilitados. Nenhum comando é enviado ao abrir,
-fechar ou simplesmente escolher o tocador. O progresso só atualiza com o painel
-aberto; seek com mouse é enviado ao soltar, preservando a seleção da faixa.
-
-Uso:
-
-```sh
-sh ~/.config/quickshell/leogouveia/launch.sh music toggle
-sh ~/.config/quickshell/leogouveia/launch.sh music open
-sh ~/.config/quickshell/leogouveia/launch.sh music close
-quickshell ipc -p ~/.config/quickshell/leogouveia call music status
-quickshell log -p ~/.config/quickshell/leogouveia --tail 30 --follow
+```lua
+hl.layer_rule({
+  name = "hyprmusica",
+  match = { namespace = "^hyprmusica$" },
+  blur = true,
+  ignore_alpha = 0.1,
+  no_anim = true,
+})
 ```
 
-O clique esquerdo da pill abre/fecha, o meio pausa/retoma e o direito avança.
-Esc, × e clique fora fecham. O seletor oferece Automático e os players detectados.
-O painel abre no monitor do clique, com ajuste nas bordas e altura limitada à tela.
-A configuração continua usando uma única instância Quickshell para áudio e música.
+## CLI
 
-Validação:
+| Comando | Efeito |
+| --- | --- |
+| `hyprmusica daemon` | Processo em primeiro plano, para o systemd. |
+| `hyprmusica ensure` | Inicia em segundo plano se ainda não houver processo. |
+| `hyprmusica toggle` / `open` | Abre o cartão abaixo do ponto do clique, no monitor do cursor. |
+| `hyprmusica close` | Fecha o cartão. |
+| `hyprmusica action NOME [VALOR]` | `play-pause`, `next`, `previous`, `seek` (segundos), `volume` (0–1), `shuffle`, `repeat`. |
+| `hyprmusica select ID` | Escolhe o player pelo nome D-Bus. `""` volta para Automático. |
+| `hyprmusica status` | Estado em JSON. |
+| `hyprmusica stop` | Encerra o processo. |
 
-```sh
-node ~/.config/quickshell/leogouveia/panels/music/test_selection.cjs
-python3 ~/.config/quickshell/leogouveia/tests/test_music_live.py
+O cartão abre logo abaixo da barra. A CLI encontra a barra pelo namespace da
+layer, `^(ironbar|waybar)` por padrão. Para outra barra, defina
+`HYPRMUSICA_BAR_NAMESPACE`.
+
+## Ironbar
+
+O daemon publica estas Ironvars e alterna as classes `playing`, `paused` e
+`stopped` no módulo de nome `hyprmusica`:
+
+| Ironvar | Conteúdo |
+| --- | --- |
+| `music_label` | `Artista - Música`, com markup escapado |
+| `music_tooltip` | Faixa, artista, álbum e player |
+| `music_state` | `playing`, `paused` ou `stopped` |
+| `music_visible` | `true` quando há player |
+
+Módulo de exemplo, em Corn:
+
+```corn
+$music = {
+  type = "custom"
+  name = "hyprmusica"
+  class = "hyprmusica"
+  show_if = "#music_visible"
+  tooltip = "#music_tooltip"
+  on_click_left = "hyprmusica toggle"
+  on_click_middle = "hyprmusica action play-pause"
+  on_scroll_up = "hyprmusica action previous"
+  on_scroll_down = "hyprmusica action next"
+  bar = [
+    {
+      type = "box"
+      class = "equalizer"
+      widgets = [
+        { type = "box" class = "eq-bar eq-bar-1" }
+        { type = "box" class = "eq-bar eq-bar-2" }
+        { type = "box" class = "eq-bar eq-bar-3" }
+      ]
+    }
+    { type = "label" class = "track" label = "#music_label" }
+  ]
+}
 ```
 
-O segundo teste cria um MPRIS descartável e executa os controles somente nele.
-Verifica seleção, pausa/retomada, anterior/próxima, seek, volume, aleatório,
-repetição, metadados, eventos da pill, fim do pipe e saída do player. Ao terminar,
-restaura a escolha anterior. Requer PyGObject já instalado, sem pacotes extras.
-Conferência visual feita na sessão; Esc e integração da Waybar verificados.
+O equalizador é só CSS. Cada barra preenche uma caixa de altura fixa, e a
+animação muda a margem superior. Sem música tocando, as barras somem por fade.
+O CSS completo, com variáveis de altura, posição e duração do fade, está em
+[`examples/ironbar.css`](examples/ironbar.css).
 
-Backup completo anterior à conclusão:
-`~/.config/hypr/backups/20261112-180158-quickshell-music-complete/`.
-Para reverter a integração, restaurar `waybar-config.jsonc` desse backup como
-`~/.config/hypr/waybar/config.jsonc` e recarregar a Waybar (SIGUSR2). Isso volta a
-iniciar o backend e o popup GTK antigos. Os arquivos antigos não foram removidos.
+Depois de mudar o CSS, reinicie o Ironbar. No Ironbar 0.19.1, o
+`ironbar reload` não aplicou as mudanças de estilo nos testes deste projeto.
 
-## Visual do painel de música
+## Waybar
 
-A composição segue a versão GTK original: cartão de 462×370, cantos de 22 px,
-seletor discreto no topo, capa de 96×96 à esquerda dos metadados, botão circular
-claro de reprodução e rodapé com aleatório, repetição, estado e volume compacto.
-O fundo deriva da capa, com blur forte via QtQuick.Effects.MultiEffect, opacidade
-50%, véu escuro e máscara arredondada. Não há processamento de imagem em Python.
-Tipografia: CaskaydiaCove Nerd Font Propo, a mesma do CSS GTK anterior.
-`panels/music/MusicIconButton.qml` usa diretamente os SVG simbólicos de Adwaita,
-fornecidos por `adwaita-icon-theme` já instalado, e independe do tema Qt ativo.
-Sliders usam a cor azul-clara e a alça pequena da versão anterior.
-O monitor do clique é respeitado; o cartão fica centralizado nesse monitor como
-no GTK. Há rolagem quando a altura disponível é menor que a do cartão.
-Backup anterior ao ajuste visual: `~/.config/hypr/backups/20261112-182344-music-gtk-appearance/`.
+O `WaybarAdapter` publica a pill por um socket local, e
+`scripts/music-waybar.py` repassa o JSON para a Waybar:
 
-## Animação da música
+```jsonc
+"custom/music": {
+  "exec": "python3 ~/.local/share/hyprmusica/scripts/music-waybar.py",
+  "return-type": "json",
+  "on-click": "hyprmusica toggle",
+  "on-click-middle": "hyprmusica action play-pause",
+  "on-click-right": "hyprmusica action next"
+}
+```
 
-A música usa a mesma entrada fluida do áudio: 280 ms de expansão a partir da
-pill, deformação suave entre largura/altura e cantos que se acomodam. A saída
-inversa dura 180 ms. Interromper a transição parte do progresso atual.
-O cartão permanece em 462×370; a superfície tem espaço transparente adicional
-para desenhar a animação. A regra `quickshell-panel-animation` desativa o fade
-nativo do compositor somente nos namespaces dos painéis de áudio e música.
-Ao iniciar o fechamento, o teclado e a região de clique são liberados; a
-superfície só desaparece quando a animação termina. O fundo desfocado participa
-da saída, sem sumir antes do cartão. A consulta IPC `music status` inclui
-`reveal` e `animating` para diagnóstico. Entrada/saída/reversão validadas ao vivo.
+O JSON tem `text`, `tooltip`, `class` e `alt`. `class` e `alt` valem
+`playing`, `paused` ou `stopped`. O cliente reconecta se o daemon reiniciar e
+termina quando a Waybar fecha o pipe.
+
+## Desenvolvimento
+
+```bash
+nix develop                 # quickshell, jq, node e python com PyGObject
+quickshell --no-duplicate --daemonize --path .
+bin/hyprmusica status       # sem Nix, a CLI usa o próprio repositório
+```
+
+Pare o daemon da sessão antes, para as duas instâncias não disputarem a barra.
+Sem Nix, instale as mesmas ferramentas pelo gerenciador de pacotes.
+
+Uma instância rodando do repositório recarrega o QML ao salvar. Os ícones do
+cartão procuram `/usr/share/icons/Adwaita`; no NixOS eles só aparecem pelo
+pacote.
+
+### Testes
+
+```bash
+node panels/music/test_selection.cjs   # regra de seleção, sem players reais
+python3 tests/test_music_live.py       # requer a instância do repositório rodando
+```
+
+O teste ao vivo cria um player MPRIS descartável e controla só ele. Ele
+verifica seleção, comandos, metadados, a pill da Waybar e, com o Ironbar ativo,
+as Ironvars. Ao terminar, restaura a escolha de player anterior.
+
+## Estrutura
+
+| Caminho | Conteúdo |
+| --- | --- |
+| `shell.qml` | Ponto de entrada. |
+| `panels/music/` | Cartão, serviço MPRIS, regra de seleção e botões. |
+| `panels/music/adapters/` | Publicação para o Ironbar e para a Waybar. |
+| `components/`, `theme/` | Slider, botão genérico, cores, fonte e ícones. |
+| `bin/hyprmusica` | CLI. |
+| `scripts/` | Cliente da Waybar e instalação sem Nix. |
+| `examples/` | CSS de exemplo para o Ironbar. |
+| `tests/` | Teste ao vivo com MPRIS simulado. |
+| `docs/` | Guia de implementação. |
+
+## Licença
+
+Ainda não definida.

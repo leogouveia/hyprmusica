@@ -6,20 +6,24 @@ junto de cada bloco. A interface usa QML; as funções e expressões usam JavaSc
 
 ## 1. Mapa dos arquivos
 
-| Arquivo, relativo a esta configuração | Responsabilidade |
+| Arquivo, relativo ao repositório | Responsabilidade |
 | --- | --- |
-| `shell.qml` | Instancia áudio e música na mesma aplicação Quickshell. |
+| `shell.qml` | Ponto de entrada: instancia o painel de música. |
 | `panels/music/MusicPanel.qml` | Estado da janela, IPC, animação e interface. |
 | `panels/music/MusicService.qml` | Players MPRIS, seleção, comandos e dados da pill. |
 | `panels/music/selection.js` | Regra pura de seleção automática/manual. |
 | `panels/music/MusicIconButton.qml` | Botão com SVG, tooltip, foco e aparência do GTK. |
 | `components/PanelSlider.qml` | Aparência do trilho e alça; a ação fica no painel. |
 | `components/PanelButton.qml` | Alternativa genérica de botão de texto; não é usada pelo visual atual da música. |
-| `launch.sh` | Recebe a ação da Waybar, encontra a instância e chama o IPC. |
-| `scripts/anchor.py` | Descobre monitor, cursor e borda inferior da Waybar. |
+| `panels/music/adapters/IronbarAdapter.qml` | Publica o estado da barra como Ironvars e classes CSS do Ironbar. |
+| `panels/music/adapters/WaybarAdapter.qml` | Serve o JSON da pill da Waybar por um socket local. |
+| `theme/Theme.qml` | Cores, fonte do cartão e raiz dos ícones do Adwaita. |
+| `bin/hyprmusica` | CLI: inicia o processo, calcula a âncora do clique e chama o IPC. |
 | `scripts/music-waybar.py` | Encaminha eventos JSON do serviço para o stdout da Waybar. |
+| `scripts/install.sh` | Instala uma versão em um prefixo, para sistemas sem Nix. |
+| `package.nix`, `flake.nix` | Pacote Nix e ambiente de desenvolvimento. |
 | `panels/music/test_selection.cjs` | Testa a regra de seleção sem abrir aplicativos. |
-| `tests/test_music_live.py` | Cria um MPRIS simulado e testa os comandos/integracão. |
+| `tests/test_music_live.py` | Cria um MPRIS simulado e testa comandos, pill da Waybar e Ironvars. |
 
 ## 2. Dois fluxos diferentes: atualização e comando
 
@@ -32,22 +36,20 @@ Quickshell.Services.Mpris
     ↓ objetos MprisPlayer
 MusicService
     ├── current/metadados → bindings do MusicPanel → capa, textos e controles
-    └── pillJson → SocketServer → music-waybar.py → stdout → custom/music da Waybar
+    ├── barState → IronbarAdapter → ironbar var set / style → módulo do Ironbar
+    └── pillJson → WaybarAdapter → socket → music-waybar.py → custom/music da Waybar
 ```
 
-O Python da Waybar não escolhe players nem consulta o Spotify. Ele apenas mantém
-uma conexão local e repassa as mensagens produzidas pelo serviço. Isso impede
-que a pill e o painel tenham seleções diferentes.
-
-A interface GTK antiga não participa desse fluxo. Seus arquivos foram preservados
-para reversão; o novo painel não importa seu backend.
+Os adaptadores não escolhem players nem consultam o Spotify. Eles só repassam o
+estado produzido pelo serviço, então a barra e o cartão nunca divergem. Cada
+adaptador fica ocioso quando a sua barra não está rodando.
 
 ### Clique ou ação de teclado
 
 ```text
-Clique na pill → launch.sh music toggle → IPC music.toggleAt → opened
-Clique em play → music.togglePlaying() → runAction → current.togglePlaying()
-Clique do meio na pill → launch.sh music play-pause → IPC music.action → runAction
+Clique na barra → hyprmusica toggle → IPC music.toggleAt → opened
+Clique em play no cartão → music.togglePlaying() → runAction → current.togglePlaying()
+Clique do meio na barra → hyprmusica action play-pause → IPC music.action → runAction
 ```
 
 IPC significa comunicação entre processos: o comando de terminal chega à instância
@@ -145,7 +147,7 @@ ser registrada pelo Quickshell sem passar pelo catch do serviço.
 ## 5. Janela, foco e geometria
 
 `PanelWindow` cria uma superfície layer-shell sobre as janelas normais. O namespace
-`hypr-quickshell-music` permite regras específicas do Hyprland para blur/animação.
+`hyprmusica` permite regras específicas do Hyprland para blur/animação.
 `ExclusionMode.Ignore` evita reservar espaço/reorganizar os tiles.
 
 O cartão tem 462×370. A superfície tem 470×390 quando há espaço: 4 px transparentes
@@ -159,9 +161,15 @@ internas fixas preservam a composição compacta do GTK:
 - y=234/258: progresso/tempos;
 - y=284/294: divisor/rodapé.
 
-O lançador obtém coordenadas lógicas com `anchor.py`, considerando escala/rotação.
-A música fica centralizada no monitor do clique. O ponto horizontal do clique
-orienta a animação; não determina a posição final do cartão.
+A CLI obtém coordenadas lógicas com `hyprctl` e `jq`, considerando escala e
+rotação: o monitor sob o cursor, o x do clique relativo a esse monitor e a borda
+inferior da barra. A barra é a layer cujo namespace casa com
+`HYPRMUSICA_BAR_NAMESPACE`, por padrão `^(ironbar|waybar)`.
+
+O cartão fica centralizado no x do clique, a 12 px das bordas da tela no mínimo.
+Como o clique acontece sobre o item da barra, o cartão aparece logo abaixo dele.
+Sem coordenadas (IPC `open` ou `toggle` direto), ele fica no centro do monitor.
+O mesmo ponto orienta a origem da animação.
 
 Há dois mecanismos de entrada:
 
@@ -196,8 +204,8 @@ largura/altura em sentidos opostos e desaparece quando p chega a 1.
 - O conteúdo começa depois de p=0.18 e termina de aparecer perto de p=0.83.
 - `layer.enabled` compõe o cartão antes de aplicar a transformação durante o movimento.
 
-A regra `quickshell-panel-animation` no Hyprland desativa sua animação nativa
-somente nos painéis de áudio/música, evitando somar um segundo fade ao QML.
+Uma regra de layer no Hyprland para o namespace `hyprmusica` deve desativar a
+animação nativa (`no_anim`), evitando somar um segundo fade ao QML.
 
 ## 7. Capa, fundo, ícones e sliders
 
@@ -210,7 +218,8 @@ fornece a textura da máscara. `autoPaddingEnabled: false` evita o blur fora da 
 `MusicIconButton` preserva o comportamento de Button e troca background/contentItem.
 `primary` desenha o círculo claro; `highlighted` é uma propriedade herdada do Qt,
 usada para aleatório/repetição. Não pode ser redeclarada no componente. O SVG vem
-do Adwaita instalado e o efeito ajusta seu contraste. `hint` é tooltip e nome acessível.
+do Adwaita, na raiz `Theme.adwaitaRoot`: `/usr/share/icons/Adwaita` fora do Nix e
+o `adwaita-icon-theme` do Nixpkgs no pacote. O efeito ajusta seu contraste. `hint` é tooltip e nome acessível.
 
 `PanelSlider` só desenha trilho/alça. Os valores e ações pertencem ao painel.
 Durante um arrasto, seu Binding de value é suspenso, evitando que o timer reposicione
@@ -222,72 +231,108 @@ O timer de 500 ms só roda com o painel aberto, tocando e com posição disponí
 Ele emite `positionChanged()` para reler a posição calculada pelo Quickshell. Não
 envia Seek e não consulta metadados. Quando pausado/fechado, não precisa rodar.
 
-## 8. Por que há socket e um pequeno Python
+## 8. Adaptadores de barra
 
-A Waybar espera JSON em linhas pelo stdout de `custom/music`. O Quickshell mantém
-`pillJson` como binding e o publica por SocketServer, usando um socket Unix dentro
-de XDG_RUNTIME_DIR. O nome inclui o último trecho da assinatura Hyprland para
-separar sessões. A mesma regra está no cliente Python; altere os dois juntos.
+O serviço não conhece nenhuma barra. Cada adaptador em `panels/music/adapters/`
+traduz o estado para o formato de uma barra e fica ocioso quando ela não existe.
 
-Um assinante novo recebe o snapshot inicial, mesmo sem uma mudança de faixa.
-Depois recebe somente mudanças. `write(... + "\n")` delimita mensagens e `flush()`
-libera a escrita pendente. O Connections do cliente é uma propriedade porque
-Socket não tem uma propriedade padrão para receber filhos anônimos.
+### Ironbar
+
+O Ironbar não lê JSON de um processo. Em vez disso, o `IronbarAdapter` grava
+Ironvars e classes CSS pela CLI do próprio Ironbar:
+
+| Ironvar | Conteúdo |
+| --- | --- |
+| `music_label` | `Artista - Música`, até 48 caracteres, com markup Pango escapado |
+| `music_tooltip` | Faixa, artista, álbum e player, em texto puro |
+| `music_state` | `playing`, `paused` ou `stopped` |
+| `music_visible` | `true` quando há player, para o `show_if` do módulo |
+
+O adaptador também adiciona ao módulo de nome `hyprmusica` a classe do estado
+atual e remove as outras duas. O CSS da barra usa essas classes.
+
+As escritas acontecem só quando `barState` muda. Um único `Process` faz uma
+publicação por vez; uma mudança durante a escrita marca `pending` e dispara outra
+no fim, sempre com o estado mais recente. Sem o socket
+`$XDG_RUNTIME_DIR/ironbar-ipc.sock`, o script termina sem fazer nada.
+
+Ao reiniciar, o Ironbar perde as Ironvars. O adaptador escuta o evento
+`openlayer` do Hyprland: quando uma layer `ironbar*` abre, ele espera 750 ms,
+até o IPC do Ironbar ficar pronto, e publica de novo.
+
+### Waybar
+
+A Waybar espera JSON em linhas pelo stdout de `custom/music`. O `WaybarAdapter`
+publica `pillJson` por um `SocketServer` em
+`$XDG_RUNTIME_DIR/hyprmusica-<sessão>.sock`. O nome usa o último trecho da
+assinatura do Hyprland para separar sessões. A mesma regra está em
+`scripts/music-waybar.py`; altere os dois juntos.
+
+Um assinante novo recebe o snapshot inicial, mesmo sem mudança de faixa.
+Depois recebe só mudanças. `write(... + "\n")` delimita mensagens e `flush()`
+libera a escrita pendente. O `Connections` do cliente é uma propriedade porque
+`Socket` não tem propriedade padrão para filhos anônimos.
 
 `recv()` pode retornar metade de uma mensagem ou várias juntas; `pending` acumula
-até newline, valida JSON e emite linhas com flush. Há limite de 64 KiB para um
-buffer inválido. O transporte observa o socket e o pipe de saída com poll:
+até a quebra de linha, valida o JSON e emite linhas com flush. Há limite de
+64 KiB para um buffer inválido. O cliente observa o socket e o pipe de saída:
 
 - socket fechou: publica indisponibilidade e tenta reconectar;
 - Waybar fechou o pipe: encerra, mesmo sem eventos de música;
-- Quickshell não existe: chama launch.sh music ensure para iniciar uma instância.
+- Quickshell não existe: chama `hyprmusica ensure`.
 
-O segundo de espera na reconexão não é polling de players. É apenas recuperação
-do transporte. O painel continua usando MPRIS nativo; não precisa do Python GTK.
+O segundo de espera na reconexão não é polling de players, só recuperação do
+transporte.
 
 ## 9. Como estudar, alterar e depurar
 
-Leia primeiro `MusicPanel.qml` até o IpcHandler, depois `MusicService.qml` e
-`selection.js`. Volte à parte visual por último. Para experimentar:
+Leia primeiro `MusicPanel.qml` até o `IpcHandler`, depois `MusicService.qml`,
+`selection.js` e os adaptadores. Volte à parte visual por último.
 
 | Quer alterar | Procure |
 | --- | --- |
-| Fonte | textFont em MusicPanel. |
-| Duração/curva | onOpenedChanged. |
-| Deformação | ripple, Scale e Translate no card. |
-| Cor do fundo/blur | backgroundArt, MultiEffect e véu escuro. |
+| Fonte do cartão | `textFont` em `theme/Theme.qml`. |
+| Duração/curva | `onOpenedChanged`. |
+| Deformação | `ripple`, `Scale` e `Translate` no card. |
+| Posição do cartão | `margins.left` do `PanelWindow`. |
+| Cor do fundo/blur | `backgroundArt`, `MultiEffect` e véu escuro. |
 | Tamanho/posição da capa | cabeçalho em y=66. |
-| Ícones e tooltips | MusicIconButton e suas instâncias. |
-| Preferência automática | selection.js. |
-| Ações externas | IpcHandler e launch.sh. |
-| Texto da pill | pillJson no serviço. |
+| Ícones e tooltips | `MusicIconButton` e suas instâncias. |
+| Preferência automática | `selection.js`. |
+| Ações externas | `IpcHandler` e `bin/hyprmusica`. |
+| Texto da barra | `barState` (Ironbar) e `pillJson` (Waybar) no serviço. |
 
-Os arquivos QML recarregam ao salvar. Mudanças no serviço recriam o estado em
-memória, então a preferência manual pode voltar a Automático. Mudanças no Python
-que a Waybar executa exigem reiniciar esse processo/recarregar a barra.
+Uma instância rodando direto do repositório recarrega o QML ao salvar. Mudanças
+no serviço recriam o estado em memória, então a escolha manual volta a
+Automático. O pacote instalado fica no Nix store ou no prefixo do
+`install.sh` e só muda com uma nova instalação.
+
+Para desenvolver sem disputar a barra com o daemon da sessão, pare-o antes:
 
 ```sh
-# Observar o estado sem mudar a reprodução:
-quickshell ipc -p ~/.config/quickshell/leogouveia call music status
-
-# Ver erros de execução, console.log e console.warn:
-quickshell log -p ~/.config/quickshell/leogouveia --tail 30 --follow
-
-# Abrir e fechar pelo mesmo caminho da Waybar:
-sh ~/.config/quickshell/leogouveia/launch.sh music open
-sh ~/.config/quickshell/leogouveia/launch.sh music close
-
-# Testar seleção pura e integração com tocador simulado:
-node ~/.config/quickshell/leogouveia/panels/music/test_selection.cjs
-python3 ~/.config/quickshell/leogouveia/tests/test_music_live.py
+systemctl --user stop hypr-dotfiles-music.service   # sessão NixOS deste projeto
+nix develop                                         # quickshell, jq, node, python
+quickshell --no-duplicate --daemonize --path .
+bin/hyprmusica status       # sem Nix, a CLI usa o próprio repositório
+quickshell log --path . --tail 30 --follow
 ```
 
-O teste de integração controla só o player descartável de nome próprio; ele
-restaura a escolha anterior no finally e fecha o painel ao terminar. Não use os
-comandos action para inspecionar: eles de fato controlam o player selecionado.
+Testes:
+
+```sh
+node panels/music/test_selection.cjs   # regra de seleção, sem players reais
+python3 tests/test_music_live.py       # requer a instância do repositório rodando
+```
+
+O teste ao vivo controla só um player MPRIS descartável. Ele restaura a escolha
+anterior no `finally` e fecha o cartão ao terminar. Com o Ironbar ativo, também
+verifica as Ironvars. Não use `hyprmusica action` para inspecionar: os comandos
+controlam de fato o player selecionado.
 
 Referências das APIs usadas:
 
-- [Quickshell MPRIS](https://quickshell.org/docs/v0.3.0/types/Quickshell.Services.Mpris/MprisPlayer/)
-- [SocketServer](https://quickshell.org/docs/v0.3.0/types/Quickshell.Io/SocketServer/)
+- [Quickshell MPRIS](https://quickshell.org/docs/v0.3.2/types/Quickshell.Services.Mpris/MprisPlayer/)
+- [SocketServer](https://quickshell.org/docs/v0.3.2/types/Quickshell.Io/SocketServer/)
+- [Quickshell Hyprland](https://quickshell.org/docs/v0.3.2/types/Quickshell.Hyprland/Hyprland/)
+- [Ironvars](https://github.com/JakeStanger/ironbar/blob/master/docs/Ironvars.md)
 - [MultiEffect](https://doc.qt.io/qt-6/qml-qtquick-effects-multieffect.html)

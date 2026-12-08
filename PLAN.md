@@ -167,8 +167,15 @@ limitado às bordas da tela.
 
 ## Etapas
 
-Concluídas em 08/12/2026: etapas 1 a 4. A sessão usa a revisão `063d141`.
-Pendentes: etapa 5 (documentação) e, se desejado, a etapa 6.
+| Etapa | Situação |
+| --- | --- |
+| 1. Estrutura | Concluída em 08/12/2026 |
+| 2. Adaptador Ironbar | Concluída em 08/12/2026 |
+| 3. Integração em `~/.config/hypr` | Concluída em 08/12/2026 |
+| 4. Equalizador A | Concluída em 08/12/2026 |
+| 5. Documentação | Concluída em 08/12/2026 |
+| 6. Equalizador que reage ao som | Opcional, não iniciada |
+| 7. Máquina Arch com Waybar | Próxima, depende da máquina Arch |
 
 1. **Estrutura**
    - `package.nix`, `flake.nix` e `bin/hyprmusica`.
@@ -177,7 +184,7 @@ Pendentes: etapa 5 (documentação) e, se desejado, a etapa 6.
    - O `nix build` produz o executável e o cartão abre manualmente.
 2. **Adaptador Ironbar**
    - Publicação das Ironvars e âncora em bash.
-   - Teste com `ironbar var get music_label` enquanto o Spotify toca.
+   - Republicação quando o Ironbar reinicia, pelo evento `openlayer`.
 3. **Integração em `~/.config/hypr`**
    - `runtime.nix` com revisão fixa e `start-services` iniciando
      `hyprmusica daemon`.
@@ -185,17 +192,58 @@ Pendentes: etapa 5 (documentação) e, se desejado, a etapa 6.
    - `layer_rule` do namespace `hyprmusica` em `appearance.lua`.
    - README do Hyprland atualizado.
 4. **Equalizador A**
-   - Três `box` com classe `playing` e `@keyframes`.
-   - Confirmar se o GTK 4.24 anima `min-height`. Caso não anime, usar
-     `transform: scaleY()`.
+   - Três `box` com `@keyframes` na margem superior, dentro de uma caixa de
+     altura fixa.
+   - Ao pausar, a animação congela e as barras somem por fade, sem mudar a
+     largura do módulo.
 5. **Documentação**
-   - README do projeto reescrito para NixOS e Ironbar, com a Waybar como
-     adaptador alternativo.
-   - `docs/music-panel.md` atualizado.
-6. **Opcional: equalizador B ou C**
-   - Verificar a captura passiva do `cava`.
-   - Implementar como `hyprmusica eq`, que imprime glifos para um `label` do
-     Ironbar em modo `watch`.
+   - README reescrito: instalação com Nix e sem Nix, CLI, Ironbar e Waybar.
+   - `docs/music-panel.md` atualizado para a CLI e os adaptadores.
+   - `scripts/install.sh` para sistemas sem Nix e `examples/ironbar.css`.
+6. **Opcional: equalizador que reage ao som**
+   - Verificar se o `cava` captura o áudio em modo passivo no PipeWire.
+   - Se sim, implementar `hyprmusica eq`, que imprime glifos para um `label`
+     do Ironbar em modo `watch`. Se não, portar o `spectrum.js` com 3 bandas.
+7. **Máquina Arch com Waybar**
+   Hoje a máquina Arch roda a cópia antiga em
+   `~/.config/quickshell/leogouveia` (branch `main` do `dotfiles`). Essa cópia
+   junta o painel de áudio e o de música num só processo, e a Waybar chama
+   `launch.sh` e `scripts/music-waybar.py` de lá. Passos:
+
+   1. **Instalar o pacote.** Clonar o projeto em
+      `~/Projects/hyprland/hyprmusica` e rodar
+      `scripts/install.sh` numa revisão fixa. Isso instala em `~/.local`; o
+      Quickshell e o `jq` vêm do pacman. O Arch tem `/usr/share/icons/Adwaita`,
+      então os ícones funcionam sem ajuste.
+   2. **Tirar a música da configuração antiga.** Em
+      `~/.config/quickshell/leogouveia`, remover `panels/music/`,
+      `scripts/music-waybar.py` e o `MusicPanel {}` do `shell.qml`.
+      Remover também o ramo `music` do `launch.sh`. O painel de áudio continua
+      ali. Sem isso, os dois processos publicariam a pill.
+   3. **Atualizar a Waybar.** Em `~/.config/hypr/waybar/config.jsonc`,
+      trocar o `custom/music`:
+      - `exec`: `python3 ~/.local/share/hyprmusica/scripts/music-waybar.py`;
+      - `on-click`: `hyprmusica toggle`;
+      - `on-click-middle`: `hyprmusica action play-pause`;
+      - `on-click-right`: `hyprmusica action next`.
+      Os nomes de socket mudaram de `quickshell-music-*` para `hyprmusica-*`,
+      então cliente e daemon precisam ser da mesma versão.
+   4. **Ajustar o Hyprland.** A regra `quickshell-panel-animation` usa o
+      namespace antigo `hypr-quickshell-music`. Trocar por `hyprmusica`,
+      mantendo o namespace do painel de áudio.
+   5. **Iniciar com a sessão.** Hoje o processo sobe sob demanda pelo
+      `launch.sh ensure`. O cliente da Waybar já chama `hyprmusica ensure`
+      quando não encontra o socket, então isso continua funcionando. Uma
+      unidade systemd de usuário com `hyprmusica daemon` é opcional.
+   6. **Validar.** Rodar `python3 tests/test_music_live.py` no clone, com uma
+      instância do repositório e o daemon parado. Conferir a pill, o clique,
+      o cartão abaixo da pill e o fechamento com Esc.
+   7. **Registrar no `dotfiles`.** Commit no branch `main` com a remoção da
+      música da configuração antiga e a nova Waybar. O código do widget não
+      entra no `dotfiles`.
+
+   Fica para depois: mover o painel de áudio para um projeto próprio, no
+   mesmo padrão.
 
 ## Critérios de aceitação
 
@@ -206,7 +254,7 @@ Pendentes: etapa 5 (documentação) e, se desejado, a etapa 6.
 - Com dois players abertos, a seleção segue `selection.js`. A escolha manual
   no cartão também vale para a barra.
 - O módulo some quando nenhum player está aberto.
-- O cartão abre no monitor do clique, fecha com Esc, clique fora ou ×, e
+- O cartão abre abaixo do item clicado, fecha com Esc, clique fora ou ×, e
   mantém a animação.
 - Com escala 1,5, o texto, os ícones e a capa aparecem nítidos.
 - Fechar o Spotify não deixa erro nem estado antigo na barra.
@@ -214,10 +262,19 @@ Pendentes: etapa 5 (documentação) e, se desejado, a etapa 6.
 - O `~/.config/hypr` não contém código do widget, apenas configuração e a
   revisão fixada no `runtime.nix`.
 
-## Decisões pendentes
+## Decisões
 
-- Nome final do projeto. Ele aparece no repositório, no executável, no
-  namespace e nas Ironvars.
-- Visibilidade do repositório no GitHub. A proposta é privado, como o
-  `dotfiles`.
-- Se o equalizador deve reagir ao som (opções B ou C) depois da versão A.
+- **Tomadas:** o nome é `hyprmusica` e o repositório é público.
+- **Pendente: licença.** Sem ela, o código é visível mas não pode ser
+  reutilizado.
+- **Pendente: fonte do cartão.** O cartão usa CaskaydiaCove e a barra usa a
+  Hack Nerd Font.
+- **Pendente: equalizador que reage ao som** (etapa 6).
+
+## Fora deste projeto
+
+O HyprGuia ainda é copiado para `~/.config/hypr/hyprguia-src`. A próxima etapa
+dele é seguir o padrão deste projeto:
+- virar repositório em `~/Projects/hyprland/hyprguia`, com `package.nix`;
+- o `runtime.nix` passa a buscá-lo por `fetchGit` numa revisão fixa;
+- a cópia em `hyprguia-src` é removida.

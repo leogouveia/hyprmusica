@@ -22,13 +22,13 @@ Scope {
     property bool opened: false
     // Pequeno atraso antes do grab evita reagir à liberação de um foco anterior.
     property bool focusReady: false
-    // Coordenadas lógicas do clique recebidas de launch.sh + scripts/anchor.py.
+    // Coordenadas lógicas do clique, calculadas pela CLI bin/hyprmusica.
     // O cartão fica abaixo do ponto do clique; anchorX também orienta a origem
     // da animação.
     property string screenName: ""
     property int anchorX: 0
     property int anchorY: 50
-    // Uma instância do serviço para esta interface e sua pill. Nenhuma consulta
+    // Uma instância do serviço para esta interface e para as barras. Nenhuma consulta
     // ao backend Python GTK antigo é feita aqui.
     MusicService { id: music }
 
@@ -72,7 +72,7 @@ Scope {
         running: root.opened && !!music.current && music.current.isPlaying && music.current.positionSupported
         onTriggered: music.current.positionChanged()
     }
-    // Entrada externa: launch.sh e comandos quickshell ipc ... call music ...
+    // Entrada externa: bin/hyprmusica e comandos quickshell ipc ... call music ...
     // open/close/toggle funcionam manualmente; as variantes At recebem coordenadas.
     // selectPlayer/action encaminham ao serviço; status só consulta, não controla.
     IpcHandler {
@@ -149,7 +149,7 @@ Scope {
             // O fundo aparece antes do fim da expansão (opacidade completa em p=0.4).
             opacity: Math.min(1, p * 2.5)
             transform: [
-                // A origem segue a pill. x/y escalam em ritmos diferentes, com
+                // A origem segue o ponto do clique. x/y escalam em ritmos diferentes, com
                 // ripple em sentidos opostos para a deformação suave do áudio.
                 Scale {
                     origin.x: root.screenName ? Math.max(18, Math.min(card.width - 18, root.anchorX - panel.margins.left - 4)) : card.width / 2

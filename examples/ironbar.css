@@ -1,0 +1,82 @@
+/* Estilo do módulo hyprmusica para o Ironbar.
+   Copie para o tema da barra e ajuste as variáveis. As cores usam as
+   variáveis do tema de exemplo; troque pelas suas. */
+
+:root {
+  /* Altura máxima do equalizador e distância das bordas da barra */
+  --eq-height: 12px;
+  --eq-offset: 11px;
+  /* Duração do fade ao pausar e ao voltar a tocar */
+  --eq-fade: 400ms;
+  --color-accent: #a99cff;
+  --color-muted: #a0a0aa;
+}
+
+/* hyprmusica: equalizador decorativo e "Artista - Música".
+   O hyprmusica alterna as classes playing, paused e stopped no módulo. */
+#bar .hyprmusica {
+  padding: 0 8px;
+}
+
+#bar .hyprmusica .track {
+  margin-left: 8px;
+}
+
+#bar .hyprmusica.paused .track,
+#bar .hyprmusica.stopped .track {
+  color: var(--color-muted);
+}
+
+/* A caixa fixa a altura máxima. Cada barra preenche a caixa, e a margem
+   superior define quanto dela aparece; a base fica alinhada. */
+#bar .hyprmusica .equalizer {
+  min-height: var(--eq-height);
+  margin: var(--eq-offset) 0;
+}
+
+#bar .hyprmusica .eq-bar {
+  min-width: 3px;
+  margin: 9px 1px 0;
+  border-radius: 1px;
+  background-color: var(--color-accent);
+  transition: opacity var(--eq-fade) ease-in-out;
+}
+
+/* Sem música tocando, as barras desaparecem por fade e o espaço continua
+   reservado, então o texto não se move. A animação congela na posição
+   atual em vez de ser removida, para as barras não saltarem durante o fade. */
+#bar .hyprmusica.paused .eq-bar,
+#bar .hyprmusica.stopped .eq-bar {
+  opacity: 0;
+  animation-play-state: paused;
+}
+
+#bar .hyprmusica .eq-bar-1 {
+  animation: eq-bounce-1 760ms ease-in-out infinite alternate;
+}
+
+#bar .hyprmusica .eq-bar-2 {
+  animation: eq-bounce-2 540ms ease-in-out infinite alternate;
+}
+
+#bar .hyprmusica .eq-bar-3 {
+  animation: eq-bounce-3 900ms ease-in-out infinite alternate;
+}
+
+@keyframes eq-bounce-1 {
+  0% { margin-top: 8px; }
+  45% { margin-top: 1px; }
+  100% { margin-top: 5px; }
+}
+
+@keyframes eq-bounce-2 {
+  0% { margin-top: 2px; }
+  60% { margin-top: 9px; }
+  100% { margin-top: 0; }
+}
+
+@keyframes eq-bounce-3 {
+  0% { margin-top: 6px; }
+  35% { margin-top: 10px; }
+  100% { margin-top: 2px; }
+}

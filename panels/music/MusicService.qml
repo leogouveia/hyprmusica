@@ -1,5 +1,5 @@
 // SERVIÇO: estado e comandos, sem elementos visuais.
-// QtQml: Connections/Component; Models: Instantiator; Io: publicação para a Waybar.
+// QtQml: Connections/Component; Models: Instantiator; adapters: publicação para as barras.
 // Leia docs/music-panel.md junto deste arquivo.
 import QtQml
 import QtQml.Models
@@ -9,7 +9,7 @@ import Quickshell.Services.Mpris
 import "selection.js" as Selection
 import "adapters"
 
-// Um único modelo MPRIS alimenta os controles e a pill da Waybar.
+// Um único modelo MPRIS alimenta o cartão e as barras (Ironbar e Waybar).
 Scope {
     id: root
     // O Quickshell detecta os players por D-Bus. values expõe uma lista reativa:
@@ -65,7 +65,7 @@ Scope {
             visible: !!current
         };
     }
-    // JSON.stringify cuida da sintaxe JSON; isto cuida do markup Pango da Waybar.
+    // JSON.stringify cuida da sintaxe JSON; isto cuida do markup Pango das barras.
     // Sem escapar, um título com < ou & poderia ser interpretado como marcação.
     function escapeMarkup(text: string): string {
         return text.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
@@ -87,7 +87,7 @@ Scope {
         manualPlayerId = id;
         updateCurrent();
     }
-    // Ponto único de execução, compartilhado por botões e cliques da Waybar.
+    // Ponto único de execução, compartilhado por botões e comandos da CLI.
     // value só interessa a seek (segundos) e volume (0..1). Clamps limitam os valores.
     // O catch trata exceções imediatas JS; erros D-Bus assíncronos também podem
     // aparecer no log nativo do Quickshell, sem passar por este catch.
