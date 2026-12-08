@@ -1,0 +1,93 @@
+#!/usr/bin/env bash
+# CLI do HyprMúsica. Encaminha comandos ao processo Quickshell por IPC.
+#
+#   hyprmusica daemon            processo em primeiro plano, para o systemd
+#   hyprmusica ensure            inicia em segundo plano se ainda não houver
+#   hyprmusica toggle|open       abre o cartão no monitor do cursor
+#   hyprmusica close
+#   hyprmusica action NOME [VALOR]
+#       NOME: play-pause, next, previous, seek, volume, shuffle, repeat
+#   hyprmusica select ID         escolhe o player; "" volta para Automático
+#   hyprmusica status            estado em JSON
+#   hyprmusica stop              encerra o processo
+set -euo pipefail
+
+# O package.nix substitui os marcadores @...@. Sem o Nix, valem o diretório
+# do repositório e os executáveis do PATH.
+config_dir=${HYPRMUSICA_CONFIG:-@share@}
+quickshell=@quickshell@
+jq=@jq@
+case $config_dir in @*) config_dir=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd) ;; esac
+case $quickshell in @*) quickshell=quickshell ;; esac
+case $jq in @*) jq=jq ;; esac
+
+# Namespace da barra, usado para abrir o cartão logo abaixo dela.
+bar_namespace=${HYPRMUSICA_BAR_NAMESPACE:-^(ironbar|waybar)}
+
+die() { printf 'hyprmusica: %s\n' "$*" >&2; exit "${2:-1}"; }
+
+[[ -n ${HYPRLAND_INSTANCE_SIGNATURE:-} ]] || die 'requer uma sessão Hyprland.'
+
+# --path vem antes de `call`: depois dele, tudo vira argumento da função IPC.
+ipc() { "$quickshell" ipc --path "$config_dir" call music "$@"; }
+
+# Monitor sob o cursor, x relativo ao monitor e borda inferior da barra.
+# Coordenadas lógicas: o tamanho físico é dividido pela escala e girado
+# quando a transformação é de 90 ou 270 graus.
+anchor() {
+  "$jq" -nr \
+    --argjson monitors "$(hyprctl -j monitors)" \
+    --argjson cursor "$(hyprctl -j cursorpos)" \
+    --argjson layers "$(hyprctl -j layers)" \
+    --arg ns "$bar_namespace" '
+    def logical: (.scale // 1) as $s
+      | if ((.transform // 0) % 2) == 1 then [.height / $s, .width / $s]
+        else [.width / $s, .height / $s] end;
+    def has_cursor: logical as [$w, $h]
+      | .x <= $cursor.x and $cursor.x < .x + $w
+        and .y <= $cursor.y and $cursor.y < .y + $h;
+    [$monitors[] | select((.disabled // false) | not)] as $enabled
+    | (first($enabled[] | select(has_cursor))
+       // first($enabled[] | select(.focused)) // $enabled[0]) as $m
+    | ($m.reserved[1] // 40) as $reserved
+    | ([$reserved]
+       + [($layers[$m.name].levels // {})[][]
+          | select(.namespace | test($ns))
+          | select(.y <= $m.y + $reserved)
+          | .y + .h - $m.y]
+      | max) as $top
+    | "\($m.name) \(($cursor.x - $m.x) | round) \(($top + 8) | round)"'
+}
+
+# Primeiro tenta a instância existente. Sem resposta, inicia uma só e espera
+# até 3 s pelo registro do IPC.
+call_started() {
+  if ipc "$@" 2>/dev/null; then return; fi
+  "$quickshell" --no-duplicate --daemonize --path "$config_dir" >/dev/null
+  for _ in $(seq 30); do
+    if ipc "$@" 2>/dev/null; then return; fi
+    sleep 0.1
+  done
+  die 'o Quickshell não respondeu ao IPC.'
+}
+
+action=${1:-toggle}
+shift || true
+case $action in
+  daemon) exec "$quickshell" --no-duplicate --path "$config_dir" ;;
+  ensure) exec "$quickshell" --no-duplicate --daemonize --path "$config_dir" ;;
+  stop) exec "$quickshell" kill --path "$config_dir" ;;
+  toggle | open)
+    read -r monitor x y < <(anchor)
+    method=$([[ $action == toggle ]] && echo toggleAt || echo openAt)
+    call_started "$method" "$monitor" "$x" "$y"
+    ;;
+  close) ipc close ;;
+  action)
+    [[ $# -ge 1 ]] || die 'informe a ação.' 2
+    call_started action "$1" "${2:-0}"
+    ;;
+  select) call_started selectPlayer "${1:-}" ;;
+  status) ipc status ;;
+  *) die "comando desconhecido: $action" 2 ;;
+esac

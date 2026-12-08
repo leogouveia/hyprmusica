@@ -1,9 +1,7 @@
 import Quickshell
-import "panels/audio"
 import "panels/music"
 
-// Ponto de entrada: cada painel possui sua interface e serviço em panels/.
+// Ponto de entrada: o painel de música instancia o próprio serviço MPRIS.
 ShellRoot {
-    AudioPanel {}
     MusicPanel {}
 }

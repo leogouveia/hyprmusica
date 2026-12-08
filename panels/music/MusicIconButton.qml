@@ -2,6 +2,7 @@ import QtQuick
 import QtQuick.Controls.Basic
 import QtQuick.Effects
 import Quickshell
+import "../../theme"
 
 // BOTÃO DA MÚSICA: altera o desenho do Button padrão, mantendo clique, foco
 // e acessibilidade. A ação pertence a quem instancia (onClicked no painel).
@@ -48,7 +49,7 @@ Button {
             sourceSize.width: control.iconSize
             sourceSize.height: control.iconSize
             // Os mesmos ícones simbólicos do GTK, sem depender do tema Qt ativo.
-            source: "file:///usr/share/icons/Adwaita/symbolic/" + control.iconFolder + "/" + control.iconName + ".svg"
+            source: Theme.adwaitaRoot + "/symbolic/" + control.iconFolder + "/" + control.iconName + ".svg"
             visible: false
         }
 

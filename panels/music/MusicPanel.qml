@@ -15,7 +15,7 @@ import "../../theme"
 
 Scope {
     id: root
-    readonly property string textFont: "CaskaydiaCove Nerd Font Propo"
+    readonly property string textFont: Theme.textFont
     // opened é a intenção (aberto/fechado); reveal é o progresso visual 0..1.
     // Eles são distintos para deixar a saída terminar depois de opened virar false.
     property real reveal: 0
@@ -113,7 +113,7 @@ Scope {
         // Ignore não reserva espaço no layout; color transparent permite os cantos.
         exclusionMode: ExclusionMode.Ignore
         color: "transparent"
-        WlrLayershell.namespace: "hypr-quickshell-music"
+        WlrLayershell.namespace: "hyprmusica"
         WlrLayershell.layer: WlrLayer.Overlay
         WlrLayershell.keyboardFocus: root.opened ? WlrKeyboardFocus.Exclusive : WlrKeyboardFocus.None
         // Libera teclado e cliques no início da animação de saída.
