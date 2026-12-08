@@ -93,9 +93,26 @@ def service():
     loop.run()
 
 
-# Comandos externos entram pela mesma interface que launch.sh usa.
+# Comandos externos entram pela mesma interface que bin/hyprmusica usa.
 def ipc(*args):
     return subprocess.check_output(['quickshell', 'ipc', '--path', str(ROOT), 'call', 'music', *args], text=True, timeout=4).strip()
+
+
+# Ironvars publicadas pelo IronbarAdapter. Só verificadas com o Ironbar ativo.
+IRONBAR = (Path(os.environ['XDG_RUNTIME_DIR']) / 'ironbar-ipc.sock').is_socket()
+
+
+def ironvar(name):
+    return subprocess.check_output(['ironbar', 'var', 'get', name], text=True, timeout=4).rstrip('\n')
+
+
+def wait_ironvar(name, check):
+    deadline = time.monotonic() + 5
+    while time.monotonic() < deadline:
+        value = ironvar(name)
+        if check(value): return value
+        time.sleep(.1)
+    raise AssertionError(f'Ironvar {name} ficou em: {value!r}')
 
 
 def status():
@@ -127,8 +144,13 @@ def test():
         ipc('selectPlayer', NAME)
         value = wait_for(lambda s: s['selected'] == NAME and s['canTogglePlaying'] and 'Teste' in s['title'])
         assert '&lt;capa&gt; &amp;' in value['pill']['text'], value
+        if IRONBAR:
+            # Label com markup escapado, artista antes da música; tooltip sem escape.
+            wait_ironvar('music_label', lambda v: v == 'Tocador simulado - Teste &lt;capa&gt; &amp; música')
+            assert 'Teste <capa> & música' in ironvar('music_tooltip')
+            assert ironvar('music_visible') == 'true'
         # Assinatura real de eventos, sem consultas periódicas de MPRIS.
-        path = Path(os.environ['XDG_RUNTIME_DIR']) / ('quickshell-music-'+os.environ['HYPRLAND_INSTANCE_SIGNATURE'].split('_')[-1]+'.sock')
+        path = Path(os.environ['XDG_RUNTIME_DIR']) / ('hyprmusica-'+os.environ['HYPRLAND_INSTANCE_SIGNATURE'].split('_')[-1]+'.sock')
         stream = socket.socket(socket.AF_UNIX)
         stream.settimeout(3); stream.connect(str(path))
         reader = stream.makefile()
@@ -136,8 +158,10 @@ def test():
         ipc('action', 'play-pause', '0')
         wait_for(lambda s: s['selected'] == NAME and s['playing'])
         assert json.loads(reader.readline())['class'] == 'playing'
+        if IRONBAR: wait_ironvar('music_state', lambda v: v == 'playing')
         ipc('action', 'play-pause', '0')
         wait_for(lambda s: s['selected'] == NAME and not s['playing'])
+        if IRONBAR: wait_ironvar('music_state', lambda v: v == 'paused')
         for action, value in [('next', '0'), ('previous', '0'), ('seek', '60'), ('volume', '.25'), ('shuffle', '0'), ('repeat', '0')]:
             ipc('action', action, value)
         child.stdin.write('state\n'); child.stdin.flush()
@@ -156,7 +180,9 @@ def test():
         bridge = None
         child.terminate(); child.wait(timeout=3)
         wait_for(lambda s: s['manual'] == '' and all(p['playerId'] != NAME for p in s['players']))
+        if IRONBAR: wait_ironvar('music_label', lambda v: 'Teste' not in v)
         print('MPRIS simulado: seleção, pausa/retomada, next/previous, seek, volume, shuffle, repeat, metadados, eventos da pill, desconexão e fim do pipe — OK')
+        print('Ironbar: ' + ('label, tooltip, estado e visibilidade — OK' if IRONBAR else 'não verificado, Ironbar inativo'))
     finally:
         if bridge:
             bridge.terminate(); bridge.wait(timeout=3)

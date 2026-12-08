@@ -7,6 +7,7 @@ import Quickshell
 import Quickshell.Io
 import Quickshell.Services.Mpris
 import "selection.js" as Selection
+import "adapters"
 
 // Um único modelo MPRIS alimenta os controles e a pill da Waybar.
 Scope {
@@ -49,6 +50,20 @@ Scope {
             tooltip: escapeMarkup([title, artist, current?.identity || "Nenhum tocador",
                 "Clique: controles · Meio: pausar/retomar · Direito: próxima"].filter(Boolean).join("\n")),
             class: stateName, alt: stateName});
+    }
+    // Estado da barra do Ironbar: "Artista - Música". O label usa markup Pango,
+    // então é escapado; o tooltip do Ironbar é texto puro e vai sem escape.
+    readonly property var barState: {
+        const title = current?.trackTitle || "";
+        const artist = current?.trackArtist || "";
+        const text = artist && title ? artist + " - " + title : title || artist || current?.identity || "";
+        const shortened = text.length > 48 ? text.slice(0, 47).replace(/\s+$/, "") + "…" : text;
+        return {
+            label: escapeMarkup(shortened),
+            tooltip: [title, artist, current?.trackAlbum, current?.identity].filter(Boolean).join("\n"),
+            state: stateName,
+            visible: !!current
+        };
     }
     // JSON.stringify cuida da sintaxe JSON; isto cuida do markup Pango da Waybar.
     // Sem escapar, um título com < ou & poderia ser interpretado como marcação.
@@ -128,29 +143,7 @@ Scope {
             function onPlaybackStateChanged(): void { root.updateCurrent(); }
         }
     }
-    // Cliente da Waybar recebe JSON por eventos; não possui outro modelo MPRIS.
-    SocketServer {
-        active: true
-        // O caminho deve coincidir com scripts/music-waybar.py. O último trecho
-        // da assinatura Hyprland separa sessões e mantém o nome do socket curto.
-        // XDG_RUNTIME_DIR é o diretório privado do usuário; não usamos TCP/rede.
-        path: Quickshell.env("XDG_RUNTIME_DIR") + "/quickshell-music-"
-            + Quickshell.env("HYPRLAND_INSTANCE_SIGNATURE").split("_").pop() + ".sock"
-        // Uma instância Socket é criada para cada assinante da pill.
-        handler: Socket {
-            id: client
-            function publish(): void {
-                if (connected) { write(root.pillJson + "\n"); flush(); }
-            }
-            // Novo assinante recebe o estado atual imediatamente, mesmo pausado.
-            onConnectedChanged: if (connected) publish()
-            // Socket não tem propriedade padrão para filhos anônimos: guardamos
-            // Connections em uma propriedade. Depois só enviamos quando pillJson muda.
-            // A quebra de linha delimita mensagens; flush libera a escrita pendente.
-            property Connections listener: Connections {
-                target: root
-                function onPillJsonChanged(): void { client.publish(); }
-            }
-        }
-    }
+    // Adaptadores de barra. Cada um só publica quando a sua barra existe.
+    IronbarAdapter { service: root }
+    WaybarAdapter { service: root }
 }

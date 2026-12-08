@@ -10,6 +10,10 @@ import sys
 
 # Caminho independente do diretório de execução da Waybar.
 ROOT = Path(__file__).resolve().parent.parent
+# A CLI fica em bin/ no repositório e em $out/bin no pacote Nix, dois níveis
+# acima de share/hyprmusica.
+CLI = next((p for p in (ROOT / "bin/hyprmusica", ROOT.parent.parent / "bin/hyprmusica") if p.exists()),
+           Path("hyprmusica"))
 
 
 # O produtor é o SocketServer em MusicService.qml; este cliente só transforma
@@ -18,13 +22,13 @@ def watch():
     # Deve usar a MESMA regra de nome do QML: último trecho da assinatura
     # Hyprland. A pasta XDG_RUNTIME_DIR pertence à sessão do usuário.
     signature = os.environ.get('HYPRLAND_INSTANCE_SIGNATURE', '')
-    path = Path(os.environ['XDG_RUNTIME_DIR']) / ('quickshell-music-' + signature.split('_')[-1] + '.sock')
+    path = Path(os.environ['XDG_RUNTIME_DIR']) / ('hyprmusica-' + signature.split('_')[-1] + '.sock')
     unavailable = False
     while True:
         try:
-            # Só inicia se necessário. --no-duplicate mantém áudio e música juntos.
+            # Só inicia se necessário. --no-duplicate evita uma segunda instância.
             if not path.exists():
-                subprocess.run(['sh', str(ROOT / 'launch.sh'), 'music', 'ensure'],
+                subprocess.run([str(CLI), 'ensure'],
                                stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=5)
             with socket.socket(socket.AF_UNIX) as client:
                 # Timeout apenas para conectar. Depois esperamos eventos, sem
