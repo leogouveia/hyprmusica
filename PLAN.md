@@ -166,6 +166,9 @@ Abre no monitor do clique, abaixo da barra.
 
 ## Etapas
 
+Concluídas em 08/12/2026: etapas 1 a 4. A sessão usa a revisão `063d141`.
+Pendentes: etapa 5 (documentação) e, se desejado, a etapa 6.
+
 1. **Estrutura**
    - `package.nix`, `flake.nix` e `bin/hyprmusica`.
    - Remoção do painel de áudio do `shell.qml` e caminho dos ícones resolvido
